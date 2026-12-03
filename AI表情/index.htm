@@ -2601,7 +2601,7 @@
         'g': ['0000','0000','0110','1001','1001','0111','0001','1110'],
         'o': ['0000','0000','0110','1001','1001','0110','0000','0000'],
         'n': ['0000','0000','1110','1001','1001','1001','0000','0000'],
-        'e': ['0000','0000','0110','1001','1111','0110','0000','0000'],
+        'e': ['0000','0110','1001','1111','1000','0111','0000','0000'],
         ' ': ['000','000','000','000','000','000','000','000']
       };
 
@@ -2643,6 +2643,42 @@
         line(5,5,17,17,false); line(6,5,18,17,false); line(5,6,17,18,false);
         line(5,5,18,18);
       } else if (frame % 24 < 12) { line(4,7,3,10); line(3,10,4,13); line(18,7,19,10); line(19,10,18,13); }
+      break;
+    }
+    case 'TORCH_GLYPH': {
+      // SYS-20 · 手电筒 · 光束 (复刻 Nothing Playground Torch：手电筒轮廓 + 拨动开关 + 5束扇形光束脉冲)
+      const f = frame % 36;
+      // 手柄轮廓 (x=9..13, y=14..19, 底部封口)
+      line(9, 14, 9, 19); line(13, 14, 13, 19); line(9, 19, 13, 19);
+      // 渐宽斜肩颈部 (y=12..13)
+      put(8, 13); put(14, 13);
+      put(7, 12); put(15, 12);
+      // 宽灯头 (x=7..15, y=9..11)
+      line(7, 9, 15, 9);
+      put(7, 10); put(15, 10);
+      line(7, 11, 15, 11);
+
+      // 36帧循环：0~5熄灭 -> 6~17逐层发射4级光束 -> 18~23全亮 -> 24~29逐层收回 -> 30~35熄灭
+      let rayStage = 0;
+      if (f >= 6 && f < 9) rayStage = 1;
+      else if (f >= 9 && f < 12) rayStage = 2;
+      else if (f >= 12 && f < 15) rayStage = 3;
+      else if (f >= 15 && f < 24) rayStage = 4;
+      else if (f >= 24 && f < 27) rayStage = 2;
+      else if (f >= 27 && f < 30) rayStage = 1;
+
+      // 拨动开关灯珠：开启时在上方(11,16)，关闭时在下方(11,17)
+      put(11, rayStage > 0 ? 16 : 17);
+
+      const layers = [
+        [[11,6],[10,7],[12,7],[7,8],[15,8]],
+        [[11,5],[9,6],[13,6],[6,7],[16,7]],
+        [[11,4],[9,5],[13,5],[5,6],[17,6]],
+        [[11,3],[8,4],[14,4]]
+      ];
+      for (let i = 0; i < rayStage; i++) {
+        layers[i].forEach(([rx, ry]) => put(rx, ry));
+      }
       break;
     }
     case 'DATE': {
@@ -2814,6 +2850,73 @@
           const h = 2 + Math.round(8 * Math.abs(Math.sin(Math.abs(x - 11) * 0.5 + t * Math.PI / 12)));
           line(x, 18 - h, x, 18);
           put(x, 17 - h); // Peak dot
+        }
+      }
+      break;
+    }
+    case 'MUSIC_GLYPH': {
+      // LIF-18 · 音乐律动 · 底座频谱 (复刻 Nothing Playground Music Visualizer：底部4行实心弧形底座 + 连续1px紧密FFT柱状频谱，支持实时音乐频谱)
+      const f = frame % 52;
+      const p = (f / 52) * Math.PI * 2;
+      // 1. 底部 4 行实心底座 (y=18~21)
+      for (let y = 18; y <= 21; y++) {
+        for (let x = 1; x <= 21; x++) put(x, y);
+      }
+      // 2. 连续紧密 1px 频谱柱 (x=2~18)
+      const levels = opt.musicLevels;
+      for (let x = 2; x <= 18; x++) {
+        const idx = x - 2;
+        const bandGain = x <= 3 ? 0.25 : x <= 12 ? (0.72 + 0.28 * Math.sin(((x - 4) / 8) * Math.PI)) : Math.max(0.18, 0.72 - (x - 12) * 0.085);
+        let shaped = 0;
+        if (levels) {
+          const bPos = (idx / 16) * 8;
+          const b0 = Math.floor(bPos), b1 = Math.min(8, b0 + 1), frac = bPos - b0;
+          const lvl = (levels[b0] || 0) * (1 - frac) + (levels[b1] || 0) * frac;
+          shaped = Math.pow(Math.min(1, lvl * 1.15), 1.1);
+        } else {
+          const beat = Math.abs(Math.sin(p * 2 + idx * 0.48)) * 0.5 + Math.abs(Math.sin(p * 5 - idx * 0.85)) * 0.32 + Math.abs(Math.cos(p * 8 + idx * 1.37)) * 0.18;
+          shaped = Math.pow(Math.min(1, beat), 1.45);
+        }
+        const maxH = x <= 3 ? 4 : x <= 12 ? 12 : 8;
+        const h = Math.round(shaped * bandGain * maxH);
+        if (!levels && x <= 3 && h < 2) continue;
+        const bottomY = x === 2 ? 18 : 17;
+        for (let dy = 0; dy < h; dy++) {
+          const py = bottomY - dy;
+          if (py >= 5) put(x, py);
+        }
+      }
+      break;
+    }
+    case 'MUSIC_DOTHUB': {
+      // LIF-19 · 音乐律动 · 中轴波浪 (复刻 Nothing Playground Music Visualizer - Dot Hub：15列居中对称奇数高度波浪，峰谷自左向右流动，支持实时音乐)
+      const f = frame % 168;
+      const p = (f / 168) * Math.PI * 2;
+      const levels = opt.musicLevels;
+      for (let c = 0; c < 15; c++) {
+        const x = 4 + c;
+        // 空间包络：左入低、中左主峰(c=2..9)、右尾衰减(c=12..14)
+        const env = c === 0 ? 0.5 : c <= 9 ? (0.85 + 0.15 * Math.sin(((c - 1) / 8) * Math.PI)) : Math.max(0.2, 0.85 - (c - 9) * 0.14);
+        let k = 1;
+        if (levels) {
+          // 实时音乐：结合频段能量与向右传播的相位波纹
+          const bPos = (c / 14) * 8;
+          const b0 = Math.floor(bPos), b1 = Math.min(8, b0 + 1), frac = bPos - b0;
+          const band = (levels[b0] || 0) * (1 - frac) + (levels[b1] || 0) * frac;
+          const avg = levels.reduce((s, v) => s + v, 0) / 9;
+          const travel = 0.55 + 0.45 * Math.sin(p * 10 - c * 0.78);
+          const raw = (band * 0.65 + avg * 0.35) * travel * env * 1.35;
+          k = avg < 0.02 ? 0 : Math.max(1, Math.min(5, Math.round(raw * 5)));
+        } else {
+          // 5.6秒(168帧@30fps)无缝循环：2~3个波峰自左向右流动
+          const w1 = Math.max(0, Math.sin(p * 6 - c * 0.72));
+          const w2 = Math.max(0, Math.sin(p * 11 - c * 1.15 + 1.2));
+          const w3 = Math.max(0, Math.cos(p * 4 - c * 0.48 - 0.6));
+          const wave = Math.pow(w1 * 0.52 + w2 * 0.33 + w3 * 0.15, 1.35);
+          k = c === 14 && wave < 0.18 ? 0 : Math.max(1, Math.min(5, 1 + Math.round(wave * env * 4.2)));
+        }
+        for (let dy = -k; dy <= k; dy++) {
+          put(x, 11 + dy);
         }
       }
       break;
@@ -5126,6 +5229,7 @@
 
       /* --- 系统 / 标语签名 --- */
       { num: '#121', no: 'SYS-19', id: 'SYS_RUGONE', name: '滚动标语 · RugOne', cat: 'system', subcat: 'marquee', icon: '📜', frames: 96, duration: 8.0, desc: '系统极简纯净滚动标语：仅 RugOne 字母优雅慢速循环流动，完整呈现 g 字母下圆弧钩，无任何多余装饰元素' },
+      { num: '#122', no: 'SYS-20', id: 'TORCH_GLYPH', name: '手电筒 · 光束', cat: 'system', subcat: 'hardware', icon: '🔦', frames: 36, duration: 3.0, desc: '复刻 Nothing Playground Torch：手电筒轮廓 + 拨动开关 + 5束扇形光束逐层点亮与收回循环' },
 
       /* --- 活动 / 运动健康 --- */
       { num: '#48', no: 'ACT-01', id: 'RUNNER', name: '动感奔跑者', cat: 'activity', subcat: 'fitness', icon: '🏃', frames: 12 },
@@ -5153,6 +5257,8 @@
       /* --- 生活 / 影音与日常 --- */
       { num: '#66', no: 'LIF-07', id: 'WAVE', name: '音乐律动', cat: 'life', subcat: 'audio', icon: '〰️', frames: 96, fps: 24, isPending: true },
       { num: '#67', no: 'LIF-08', id: 'SPECTRUM', name: '音频频谱', cat: 'life', subcat: 'audio', icon: '📶', frames: 24 },
+      { num: '#124', no: 'LIF-18', id: 'MUSIC_GLYPH', name: '音乐律动 · 底座频谱', cat: 'life', subcat: 'audio', icon: '🎚️', frames: 52, duration: 4.3, desc: '复刻 Nothing Playground Music Visualizer：底部实心弧形底座 + 连续紧密1px柱状频谱，支持实时音乐驱动' },
+      { num: '#125', no: 'LIF-19', id: 'MUSIC_DOTHUB', name: '音乐律动 · 中轴波浪', cat: 'life', subcat: 'audio', icon: '🌊', frames: 168, fps: 30, duration: 5.6, desc: '复刻 Nothing Playground Music Visualizer - Dot Hub：15列上下对称奇数柱状波浪，峰谷自左向右流动并随音乐实时跃动' },
       { num: '#68', no: 'LIF-09', id: 'ALARM', name: '晨起闹钟', cat: 'life', subcat: 'audio', icon: '⏰', frames: 24 },
       { num: '#69', no: 'LIF-10', id: 'DAWN', name: '地平线朝阳', cat: 'life', subcat: 'audio', icon: '🌅', frames: 72, isPending: true },
       { num: '#70', no: 'LIF-11', id: 'COFFEE', name: '咖啡小憩', cat: 'life', subcat: 'daily', icon: '☕', frames: 24 },
@@ -5175,6 +5281,7 @@
       { num: '#81', no: 'AMB-05', id: 'PULSE', name: '深空脉冲', cat: 'ambience', subcat: 'visual', icon: '◉', frames: 18 },
       { num: '#82', no: 'AMB-06', id: 'PORTAL', name: '空间传送门', cat: 'ambience', subcat: 'visual', icon: '🌀', frames: 24 },
       { num: '#84', no: 'AMB-08', id: 'BLOOM', name: '夜色绽放', cat: 'ambience', subcat: 'visual', icon: '🌸', frames: 24 },
+      { num: '#123', no: 'AMB-09', id: 'HAMON_ZEN', name: '禅意波纹 · Hamon', cat: 'ambience', subcat: 'visual', icon: '🪷', frames: 60, duration: 5.0, desc: '复刻 Nothing Playground Hamon：柔和灰度高斯环形波纹从中心缓缓扩散至边缘并归于静谧，5秒禅意呼吸循环' },
 
       /* --- 传音 Infinix Note 60 Pro (5G) 专属音乐律动动效 --- */
       { num: '#107', no: 'INF-01', id: 'INFINIX_FLOWERS', name: '音乐律动 · 天女散花', cat: 'life', subcat: 'audio', icon: '🌸', frames: 48 }
@@ -6126,6 +6233,29 @@
       return { eyes: eyesData, effects };
     }
 
+    function hamonRipplePixels(frame, points) {
+      // 复刻 Nothing Playground Hamon：60帧(5秒)循环，前36帧(3秒)高斯波纹柔和扩散至边缘，后24帧(2秒)静谧暗场留白
+      const out = new Map();
+      const f = frame % 60;
+      if (f >= 36) return out;
+      const p = f / 35; // 0 -> 1 over active wave
+      const waveR = p * 12.8;
+      const sigma = 1.9;
+      // 亮度随半径逐渐增强，在边缘(R≈9.5~10.5)达到柔和峰值(~0.55)，随后平滑消散
+      const env = p < 0.72
+        ? (0.14 + 0.44 * Math.sin((p / 0.72) * (Math.PI / 2)))
+        : Math.max(0, 0.58 * (1 - (p - 0.72) / 0.28));
+      points.forEach(pt => {
+        const gx = pt.gridId % 23;
+        const gy = Math.floor(pt.gridId / 23);
+        const r = Math.hypot(gx - 11, gy - 11);
+        const gauss = Math.exp(-((r - waveR) * (r - waveR)) / (2 * sigma * sigma));
+        const val = clamp(gauss * env, 0, 1);
+        if (val >= 0.03) out.set(pt.gridId, val);
+      });
+      return out;
+    }
+
     function renderMatrix() {
       const preset = getActiveMatrixPreset();
       const is333 = preset.id === '333';
@@ -6334,7 +6464,7 @@
         const flowers = (anim.id === 'WAVE' || anim.id === 'INFINIX_FLOWERS' || anim.id === 'INFINIX_RIPPLES')
           ? ((options.musicStyle === 'flowers' || anim.id === 'INFINIX_FLOWERS') ? flowerPixels(curF, options)
             : (options.musicStyle === 'ripples' || anim.id === 'INFINIX_RIPPLES') ? ripplePixels(curF, options) : null)
-          : null;
+          : (anim.id === 'HAMON_ZEN' ? hamonRipplePixels(curF, activePoints) : null);
         activePoints.forEach((pt, idx) => {
           brightnessArray[idx] = flowers ? (flowers.get(pt.gridId) || 0) : (gridSet.has(pt.gridId) ? pulse : 0);
         });
@@ -7851,6 +7981,63 @@
           break;
         }
 
+        /* ================= 系统：手电筒 · 光束 ================= */
+        case 'TORCH_GLYPH': {
+          const f = curF % 36;
+          let rayProgress = 0;
+          if (f >= 6 && f < 15) rayProgress = (f - 5) / 10;
+          else if (f >= 15 && f < 24) rayProgress = 1;
+          else if (f >= 24 && f < 30) rayProgress = Math.max(0, 1 - (f - 23) / 7);
+
+          ctx.save();
+          ctx.translate(cx, cy + 28);
+          ctx.strokeStyle = col;
+          ctx.fillStyle = col;
+          ctx.lineWidth = 6;
+          ctx.lineJoin = 'round';
+          ctx.lineCap = 'round';
+          ctx.shadowColor = col;
+          ctx.shadowBlur = 12;
+
+          // 手电筒轮廓 (手柄 + 渐宽颈部 + 灯头)
+          ctx.beginPath();
+          ctx.moveTo(-26, 20); ctx.lineTo(-26, 95); ctx.lineTo(26, 95); ctx.lineTo(26, 20);
+          ctx.lineTo(54, -14); ctx.lineTo(54, -44); ctx.lineTo(-54, -44); ctx.lineTo(-54, -14);
+          ctx.closePath();
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.moveTo(-54, -14); ctx.lineTo(54, -14);
+          ctx.stroke();
+
+          // 拨动开关 (上下两档)
+          const swY = rayProgress > 0 ? 46 : 64;
+          ctx.beginPath();
+          ctx.arc(0, swY, 8, 0, Math.PI * 2);
+          ctx.fill();
+
+          // 5束扇形光束
+          if (rayProgress > 0) {
+            const angles = [-0.72, -0.36, 0, 0.36, 0.72];
+            angles.forEach((a, idx) => {
+              const maxLen = idx === 2 ? 78 : (idx === 1 || idx === 3) ? 72 : 58;
+              const len = maxLen * rayProgress;
+              const sx = Math.sin(a) * 44;
+              const sy = -66 - Math.cos(a) * 6;
+              const ex = sx + Math.sin(a) * len;
+              const ey = sy - Math.cos(a) * len;
+              ctx.globalAlpha = 0.4 + 0.6 * rayProgress;
+              ctx.beginPath();
+              ctx.moveTo(sx, sy);
+              ctx.lineTo(ex, ey);
+              ctx.stroke();
+            });
+            ctx.globalAlpha = 1;
+          }
+          ctx.restore();
+          break;
+        }
+
         /* ================= 系统：时间与日历 ================= */
         case 'CLOCK': {
           const now = opt.now || new Date();
@@ -8636,6 +8823,80 @@
           break;
         }
 
+        case 'MUSIC_GLYPH': {
+          const f = curF % 52;
+          const p = (f / 52) * Math.PI * 2;
+          const levels = opt.musicLevels;
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(cx, cy, 224, 0, Math.PI * 2);
+          ctx.clip();
+          ctx.fillStyle = col;
+          ctx.shadowColor = col;
+          ctx.shadowBlur = 10;
+          ctx.fillRect(cx - 224, cy + 132, 448, 96);
+          const colW = 18;
+          for (let x = 2; x <= 18; x++) {
+            const idx = x - 2;
+            const bandGain = x <= 3 ? 0.25 : x <= 12 ? (0.72 + 0.28 * Math.sin(((x - 4) / 8) * Math.PI)) : Math.max(0.18, 0.72 - (x - 12) * 0.085);
+            let shaped = 0;
+            if (levels) {
+              const bPos = (idx / 16) * 8;
+              const b0 = Math.floor(bPos), b1 = Math.min(8, b0 + 1), frac = bPos - b0;
+              const lvl = (levels[b0] || 0) * (1 - frac) + (levels[b1] || 0) * frac;
+              shaped = Math.pow(Math.min(1, lvl * 1.15), 1.1);
+            } else {
+              const beat = Math.abs(Math.sin(p * 2 + idx * 0.48)) * 0.5 + Math.abs(Math.sin(p * 5 - idx * 0.85)) * 0.32 + Math.abs(Math.cos(p * 8 + idx * 1.37)) * 0.18;
+              shaped = Math.pow(Math.min(1, beat), 1.45);
+            }
+            const maxH = x <= 3 ? 4 : x <= 12 ? 12 : 8;
+            const h = Math.round(shaped * bandGain * maxH);
+            if (!levels && x <= 3 && h < 2) continue;
+            const bx = cx + (x - 11) * colW - colW / 2;
+            const bh = h * 18;
+            ctx.fillRect(bx, cy + 132 - bh, colW - 2, bh);
+          }
+          ctx.restore();
+          break;
+        }
+
+        case 'MUSIC_DOTHUB': {
+          const f = curF % 168;
+          const p = (f / 168) * Math.PI * 2;
+          const levels = opt.musicLevels;
+          ctx.save();
+          ctx.fillStyle = col;
+          ctx.shadowColor = col;
+          ctx.shadowBlur = 12;
+          const colW = 22;
+          for (let c = 0; c < 15; c++) {
+            const env = c === 0 ? 0.5 : c <= 9 ? (0.85 + 0.15 * Math.sin(((c - 1) / 8) * Math.PI)) : Math.max(0.2, 0.85 - (c - 9) * 0.14);
+            let k = 1;
+            if (levels) {
+              const bPos = (c / 14) * 8;
+              const b0 = Math.floor(bPos), b1 = Math.min(8, b0 + 1), frac = bPos - b0;
+              const band = (levels[b0] || 0) * (1 - frac) + (levels[b1] || 0) * frac;
+              const avg = levels.reduce((s, v) => s + v, 0) / 9;
+              const travel = 0.55 + 0.45 * Math.sin(p * 10 - c * 0.78);
+              const raw = (band * 0.65 + avg * 0.35) * travel * env * 1.35;
+              k = avg < 0.02 ? 0 : Math.max(1, Math.min(5, Math.round(raw * 5)));
+            } else {
+              const w1 = Math.max(0, Math.sin(p * 6 - c * 0.72));
+              const w2 = Math.max(0, Math.sin(p * 11 - c * 1.15 + 1.2));
+              const w3 = Math.max(0, Math.cos(p * 4 - c * 0.48 - 0.6));
+              const wave = Math.pow(w1 * 0.52 + w2 * 0.33 + w3 * 0.15, 1.35);
+              k = c === 14 && wave < 0.18 ? 0 : Math.max(1, Math.min(5, 1 + Math.round(wave * env * 4.2)));
+            }
+            const bx = cx + (c - 7) * colW - 8;
+            const bh = (2 * k + 1) * 18;
+            ctx.beginPath();
+            ctx.roundRect(bx, cy - bh / 2, 16, bh, 6);
+            ctx.fill();
+          }
+          ctx.restore();
+          break;
+        }
+
         case 'COFFEE': {
           ctx.save();
           ctx.translate(cx, cy + 20);
@@ -9243,6 +9504,29 @@
           ctx.shadowColor = '#38bdf8'; ctx.shadowBlur = 18;
           ctx.fill();
           ctx.restore();
+          break;
+        }
+
+        case 'HAMON_ZEN': {
+          const f = curF % 60;
+          if (f < 36) {
+            const p = f / 35;
+            const ringR = p * 235;
+            const alpha = p < 0.72
+              ? (0.15 + 0.45 * Math.sin((p / 0.72) * (Math.PI / 2)))
+              : Math.max(0, 0.60 * (1 - (p - 0.72) / 0.28));
+            const grad = ctx.createRadialGradient(cx, cy, Math.max(0, ringR - 52), cx, cy, ringR + 52);
+            grad.addColorStop(0, 'rgba(255,255,255,0)');
+            grad.addColorStop(0.5, `rgba(255,255,255,${alpha.toFixed(3)})`);
+            grad.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(cx, cy, 224, 0, Math.PI * 2);
+            ctx.clip();
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, cx * 2, cy * 2);
+            ctx.restore();
+          }
           break;
         }
 
